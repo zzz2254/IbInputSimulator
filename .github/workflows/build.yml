@@ -1,0 +1,46 @@
+name: Build IbInputSimulator DLL
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        configuration: [Release]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup vcpkg
+        run: |
+          $vcpkgDir = "${{ github.workspace }}/vcpkg"
+          if (-not (Test-Path $vcpkgDir)) {
+            git clone https://github.com/Microsoft/vcpkg.git $vcpkgDir
+            & "$vcpkgDir/bootstrap-vcpkg.bat"
+          }
+          echo "VCPKG_ROOT=$vcpkgDir" >> $env:GITHUB_ENV
+          echo "$vcpkgDir" >> $env:GITHUB_PATH
+
+      - name: Install dependencies
+        run: |
+          vcpkg install rapidjson detours boost-test fmt --triplet x64-windows
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -S . `
+            -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_ROOT }}/scripts/buildsystems/vcpkg.cmake" `
+            -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
+
+      - name: Build
+        run: |
+          cmake --build build --config ${{ matrix.configuration }}
+
+      - name: Upload DLL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IbInputSimulator-${{ matrix.configuration }}
+          path: build/Simulator/${{ matrix.configuration }}/IbInputSimulator.dll
